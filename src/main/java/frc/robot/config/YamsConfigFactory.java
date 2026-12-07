@@ -28,7 +28,6 @@ import yams.core.mechanisms.config.ArmConfig;
 import yams.core.mechanisms.config.ElevatorConfig;
 import yams.core.mechanisms.config.FlyWheelConfig;
 import yams.core.mechanisms.config.PivotConfig;
-import yams.core.motorcontrollers.SmartMotorController;
 
 public final class YamsConfigFactory {
 
@@ -118,7 +117,7 @@ public final class YamsConfigFactory {
     }
 
     public static ElevatorConfig buildElevatorConfig(
-            SmartMotorController motor, ElevatorCfg cfg) {
+        ElevatorCfg cfg) {
         return new ElevatorConfig()
                 .withCarriageWeight(Kilograms.of(cfg.carriageMassKg()))
                 .withHardLimits(
@@ -148,7 +147,7 @@ public final class YamsConfigFactory {
     }
 
     public static FlyWheelConfig buildFlywheelConfig(
-            SmartMotorController motor, FlywheelCfg cfg) {
+        FlywheelCfg cfg) {
         return new FlyWheelConfig()
                 .withDiameter(Meters.of(cfg.diameterMeters()))
                 .withTelemetry(cfg.telemetry().name(), cfg.telemetry().verbosity());

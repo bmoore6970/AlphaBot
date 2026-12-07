@@ -1,6 +1,25 @@
-
 {
+  "*": "Robot mechanisms configuration file. The 'enabled' attribute can be used to enable or disable mechanisms instantiation as required.",
+  "**": "The configuration file contains the parameters for each mechanism, including motor configurations, physical dimensions, and telemetry settings.",
+  "***": "The mechanisms include swerve drive, arm, elevator, shooter, pivot, and turret.",
+  "****": "Each mechanism has its own set of parameters that can be adjusted to fit the specific needs of the robot.",
+
+  "swerve": {
+    "*": "Bulk of the swerve drive configuration is defined in separate YAMS structure",
+    "enabled": true
+  },
   "arm": {
+    "enabled": true,
+    "lengthMeters": 0.45,
+    "massKg": 4.2,
+    "hardLimits": {
+      "min": -45.0,
+      "max": 115.0
+    },
+    "telemetry": {
+      "name": "Arm",
+      "verbosity": "HIGH"
+    },
     "motor": {
       "canId": 2,
       "canBus": "CAN_S1",
@@ -8,23 +27,59 @@
       "zeroPowerMode": "BRAKE",
       "controlMode": "CLOSED_LOOP",
       "statorCurrentLimitAmps": 40.0,
-      "reductionStages": [60.0],
-      "pid": { "kP": 4.0, "kI": 0.0, "kD": 0.0 },
-      "simPid": { "kP": 4.0, "kI": 0.0, "kD": 0.0 },
-      "feedforward": { "kS": 0.1, "kG": 0.35, "kV": 0.0, "kA": 0.0 },
-      "simFeedforward": { "kS": 0.1, "kG": 0.35, "kV": 0.0, "kA": 0.0 },
-      "profile": { "maxVelocity": 180.0, "maxAcceleration": 90.0 },
-      "softLimits": { "min": -30.0, "max": 100.0 },
+      "reductionStages": [
+        60.0
+      ],
+      "pid": {
+        "kP": 4.0,
+        "kI": 0.0,
+        "kD": 0.0
+      },
+      "simPid": {
+        "kP": 4.0,
+        "kI": 0.0,
+        "kD": 0.0
+      },
+      "feedforward": {
+        "kS": 0.1,
+        "kG": 0.35,
+        "kV": 0.0,
+        "kA": 0.0
+      },
+      "simFeedforward": {
+        "kS": 0.1,
+        "kG": 0.35,
+        "kV": 0.0,
+        "kA": 0.0
+      },
+      "profile": {
+        "maxVelocity": 180.0,
+        "maxAcceleration": 90.0
+      },
+      "softLimits": {
+        "min": -30.0,
+        "max": 100.0
+      },
       "startingPosition": 0.0,
-      "telemetry": { "name": "ArmMotor", "verbosity": "HIGH" }
-    },
-    "lengthMeters": 0.45,
-    "massKg": 4.2,
-    "hardLimits": { "min": -45.0, "max": 115.0 },
-    "telemetry": { "name": "Arm", "verbosity": "HIGH" }
+      "telemetry": {
+        "name": "ArmMotor",
+        "verbosity": "HIGH"
+      }
+    }
   },
 
   "elevator": {
+    "enabled": false,
+    "drumRadiusMeters": 0.0254,
+    "carriageMassKg": 6.5,
+    "hardLimitsMeters": {
+      "min": 0.0,
+      "max": 1.25
+    },
+    "telemetry": {
+      "name": "Elevator",
+      "verbosity": "HIGH"
+    },
     "motor": {
       "canId": 3,
       "canBus": "CAN_S1",
@@ -32,24 +87,57 @@
       "zeroPowerMode": "BRAKE",
       "controlMode": "CLOSED_LOOP",
       "statorCurrentLimitAmps": 60.0,
-      "reductionStages": [5.0, 2.0],
-      "pid": { "kP": 10.0, "kI": 0.0, "kD": 0.1 },
-      "simPid": { "kP": 10.0, "kI": 0.0, "kD": 0.1 },
-      "feedforward": { "kS": 0.15, "kG": 0.4, "kV": 2.1, "kA": 0.05 },
-      "simFeedforward": { "kS": 0.15, "kG": 0.4, "kV": 2.1, "kA": 0.05 },
-      "profile": { "maxVelocity": 1.5, "maxAcceleration": 3.0 },
-      "softLimits": { "min": 0.0, "max": 1.2 },
+      "reductionStages": [
+        5.0,
+        2.0
+      ],
+      "pid": {
+        "kP": 10.0,
+        "kI": 0.0,
+        "kD": 0.1
+      },
+      "simPid": {
+        "kP": 10.0,
+        "kI": 0.0,
+        "kD": 0.1
+      },
+      "feedforward": {
+        "kS": 0.15,
+        "kG": 0.4,
+        "kV": 2.1,
+        "kA": 0.05
+      },
+      "simFeedforward": {
+        "kS": 0.15,
+        "kG": 0.4,
+        "kV": 2.1,
+        "kA": 0.05
+      },
+      "profile": {
+        "maxVelocity": 1.5,
+        "maxAcceleration": 3.0
+      },
+      "softLimits": {
+        "min": 0.0,
+        "max": 1.2
+      },
       "startingPosition": 0.0,
-      "telemetry": { "name": "ElevatorMotor", "verbosity": "HIGH" }
-    },
-    "drumRadiusMeters": 0.0254,
-    "carriageMassKg": 6.5,
-    "hardLimitsMeters": { "min": 0.0, "max": 1.25 },
-    "telemetry": { "name": "Elevator", "verbosity": "HIGH" }
-  },
+      "telemetry": {
+        "name": "ElevatorMotor",
+        "verbosity": "HIGH"
+      }
+    }
   
+  },
 
-  "shooter": {
+  "flywheel": {
+    "enabled": false,
+    "diameterMeters": 0.1016,
+    "massKg": 0.5,
+    "telemetry": {
+      "name": "Flywheel",
+      "verbosity": "LOW"
+    },
     "motor": {
       "canId": 4,
       "canBus": "CAN_S1",
@@ -57,22 +145,114 @@
       "zeroPowerMode": "COAST",
       "controlMode": "CLOSED_LOOP",
       "statorCurrentLimitAmps": 50.0,
-      "reductionStages": [1.5],
-      "pid": { "kP": 0.2, "kI": 0.0, "kD": 0.0 },
-      "simPid": { "kP": 0.2, "kI": 0.0, "kD": 0.0 },
-      "feedforward": { "kS": 0.1, "kG": 0.0, "kV": 0.12, "kA": 0.01 },
-      "simFeedforward": { "kS": 0.1, "kG": 0.0, "kV": 0.12, "kA": 0.01 },
-      "profile": { "maxVelocity": 6000.0, "maxAcceleration": 12000.0 },
-      "softLimits": { "min": 0.0, "max": 0.0 },
+      "reductionStages": [
+        1.5
+      ],
+      "pid": {
+        "kP": 0.2,
+        "kI": 0.0,
+        "kD": 0.0
+      },
+      "simPid": {
+        "kP": 0.2,
+        "kI": 0.0,
+        "kD": 0.0
+      },
+      "feedforward": {
+        "kS": 0.1,
+        "kG": 0.0,
+        "kV": 0.12,
+        "kA": 0.01
+      },
+      "simFeedforward": {
+        "kS": 0.1,
+        "kG": 0.0,
+        "kV": 0.12,
+        "kA": 0.01
+      },
+      "profile": {
+        "maxVelocity": 6000.0,
+        "maxAcceleration": 12000.0
+      },
+      "softLimits": {
+        "min": 0.0,
+        "max": 0.0
+      },
       "startingPosition": 0.0,
-      "telemetry": { "name": "ShooterMotor", "verbosity": "LOW" }
-    },
+      "telemetry": {
+        "name": "FlywheelMotor",
+        "verbosity": "LOW"
+      }
+    }
+  },
+  
+  "shooter": {
+    "enabled": false,
     "diameterMeters": 0.1016,
     "massKg": 0.5,
-    "telemetry": { "name": "Shooter", "verbosity": "LOW" }
+    "telemetry": {
+      "name": "Shooter",
+      "verbosity": "LOW"
+    },
+    "motor": {
+      "canId": 4,
+      "canBus": "CAN_S1",
+      "inverted": false,
+      "zeroPowerMode": "COAST",
+      "controlMode": "CLOSED_LOOP",
+      "statorCurrentLimitAmps": 50.0,
+      "reductionStages": [
+        1.5
+      ],
+      "pid": {
+        "kP": 0.2,
+        "kI": 0.0,
+        "kD": 0.0
+      },
+      "simPid": {
+        "kP": 0.2,
+        "kI": 0.0,
+        "kD": 0.0
+      },
+      "feedforward": {
+        "kS": 0.1,
+        "kG": 0.0,
+        "kV": 0.12,
+        "kA": 0.01
+      },
+      "simFeedforward": {
+        "kS": 0.1,
+        "kG": 0.0,
+        "kV": 0.12,
+        "kA": 0.01
+      },
+      "profile": {
+        "maxVelocity": 6000.0,
+        "maxAcceleration": 12000.0
+      },
+      "softLimits": {
+        "min": 0.0,
+        "max": 0.0
+      },
+      "startingPosition": 0.0,
+      "telemetry": {
+        "name": "ShooterMotor",
+        "verbosity": "LOW"
+      }
+    }
+    
   },
 
-   "pivot": {
+  "pivot": {
+    "enabled": false,
+    "hardLimitsDegrees": {
+      "min": -45.0,
+      "max": 115.0
+    },
+    "telemetry": {
+      "name": "Pivot",
+      "verbosity": "HIGH"
+    },
     "motor": {
       "canId": 5,
       "canBus": "CAN_S1",
@@ -80,22 +260,59 @@
       "zeroPowerMode": "BRAKE",
       "controlMode": "CLOSED_LOOP",
       "statorCurrentLimitAmps": 40.0,
-      "reductionStages": [60.0],
-      "pid": { "kP": 4.0, "kI": 0.0, "kD": 0.0 },
-      "simPid": { "kP": 4.0, "kI": 0.0, "kD": 0.0 },
-      "feedforward": { "kS": 0.1, "kG": 0.35, "kV": 0.0, "kA": 0.0 },
-      "simFeedforward": { "kS": 0.1, "kG": 0.35, "kV": 0.0, "kA": 0.0 },
-      "profile": { "maxVelocity": 180.0, "maxAcceleration": 90.0 },
-      "softLimits": { "min": -30.0, "max": 100.0 },
+      "reductionStages": [
+        60.0
+      ],
+      "pid": {
+        "kP": 4.0,
+        "kI": 0.0,
+        "kD": 0.0
+      },
+      "simPid": {
+        "kP": 4.0,
+        "kI": 0.0,
+        "kD": 0.0
+      },
+      "feedforward": {
+        "kS": 0.1,
+        "kG": 0.35,
+        "kV": 0.0,
+        "kA": 0.0
+      },
+      "simFeedforward": {
+        "kS": 0.1,
+        "kG": 0.35,
+        "kV": 0.0,
+        "kA": 0.0
+      },
+      "profile": {
+        "maxVelocity": 180.0,
+        "maxAcceleration": 90.0
+      },
+      "softLimits": {
+        "min": -30.0,
+        "max": 100.0
+      },
       "startingPosition": 0.0,
-      "telemetry": { "name": "PivotMotor", "verbosity": "HIGH" }
-    },
-    "hardLimitsDegrees": { "min": -45.0, "max": 115.0 },
-    "telemetry": { "name": "Pivot", "verbosity": "HIGH" }
-
+      "telemetry": {
+        "name": "PivotMotor",
+        "verbosity": "HIGH"
+      }
+    }
   },
 
   "turret": {
+    "enabled": true,
+    "radiusMeters": 0.15,
+    "massKg": 2.0,
+    "hardLimitsDegrees": {
+      "min": -45.0,
+      "max": 115.0
+    },
+    "telemetry": {
+      "name": "Turret",
+      "verbosity": "HIGH"
+    },
     "motor": {
       "canId": 6,
       "canBus": "CAN_S1",
@@ -103,20 +320,44 @@
       "zeroPowerMode": "BRAKE",
       "controlMode": "CLOSED_LOOP",
       "statorCurrentLimitAmps": 40.0,
-      "reductionStages": [60.0],
-      "pid": { "kP": 4.0, "kI": 0.0, "kD": 0.0 },
-      "simPid": { "kP": 4.0, "kI": 0.0, "kD": 0.0 },
-      "feedforward": { "kS": 0.1, "kG": 0.35, "kV": 0.0, "kA": 0.0 },
-      "simFeedforward": { "kS": 0.1, "kG": 0.35, "kV": 0.0, "kA": 0.0 },
-      "profile": { "maxVelocity": 180.0, "maxAcceleration": 90.0 },
-      "softLimits": { "min": -30.0, "max": 100.0 },
+      "reductionStages": [
+        60.0
+      ],
+      "pid": {
+        "kP": 4.0,
+        "kI": 0.0,
+        "kD": 0.0
+      },
+      "simPid": {
+        "kP": 4.0,
+        "kI": 0.0,
+        "kD": 0.0
+      },
+      "feedforward": {
+        "kS": 0.1,
+        "kG": 0.35,
+        "kV": 0.0,
+        "kA": 0.0
+      },
+      "simFeedforward": {
+        "kS": 0.1,
+        "kG": 0.35,
+        "kV": 0.0,
+        "kA": 0.0
+      },
+      "profile": {
+        "maxVelocity": 180.0,
+        "maxAcceleration": 90.0
+      },
+      "softLimits": {
+        "min": -30.0,
+        "max": 100.0
+      },
       "startingPosition": 0.0,
-      "telemetry": { "name": "TurretMotor", "verbosity": "HIGH" }
-    },
-    "radiusMeters": 0.15,
-    "massKg": 2.0,
-    "hardLimitsDegrees": { "min": -45.0, "max": 115.0 },
-    "telemetry": { "name": "Turret", "verbosity": "HIGH" }
-
+      "telemetry": {
+        "name": "TurretMotor",
+        "verbosity": "HIGH"
+      }
+    }
   }
 }

@@ -9,8 +9,13 @@ import yams.core.motorcontrollers.enums.ControlMode;
 import yams.core.motorcontrollers.enums.MotorMode;
 import yams.core.telemetry.enums.TelemetryVerbosity;
 
+/******************************************************************************
+ * Defines the JSON configuration for the robot's mechanisms.
+ */
+ 
 @Json
 public record MechanismJsonConfig(
+        SwerveCfg swerve,
         ArmCfg arm,
         ElevatorCfg elevator,
         FlywheelCfg flywheel,
@@ -18,51 +23,61 @@ public record MechanismJsonConfig(
         TurretCfg turret) {
 
     @Json
+    public record SwerveCfg(
+            boolean enabled
+            ) {}
+
+    @Json
     public record ArmCfg(
-            MotorConfig motor,
+            boolean enabled,
             double lengthMeters,
             double massKg,
             LimitsConfig hardLimits,
-            TelemetryConfig telemetry) {
+            TelemetryConfig telemetry,
+            MotorConfig motor) {
 
     }
 
     @Json
     public record ElevatorCfg(
-            MotorConfig motor,
+            boolean enabled,
             double drumRadiusMeters,
             double carriageMassKg,
             LimitsConfig hardLimitsMeters,
-            TelemetryConfig telemetry) {
+            TelemetryConfig telemetry,
+            MotorConfig motor) {
 
     }
 
     @Json
     public record FlywheelCfg(
-            MotorConfig motor,
+            boolean enabled,
             double diameterMeters,
             double massKg,
-            TelemetryConfig telemetry) {
+            TelemetryConfig telemetry,
+            MotorConfig motor) {
 
     }
 
     @Json
     public record PivotCfg(
-            MotorConfig motor,
+            boolean enabled,
             double lengthMeters,
             double massKg,
             LimitsConfig hardLimitsDegrees,
-            TelemetryConfig telemetry) {
+            TelemetryConfig telemetry,
+            MotorConfig motor) {
 
     }
 
     @Json
     public record TurretCfg(
-            MotorConfig motor,
+            boolean enabled,
             double radiusMeters,
             double massKg,
             LimitsConfig hardLimitsDegrees,
-            TelemetryConfig telemetry) {
+            TelemetryConfig telemetry,
+            MotorConfig motor) {
 
     }
 

@@ -1,68 +1,65 @@
-// Copyright (c) FIRST and other WPILib contributors.
-// Open Source Software; you can modify and/or share it under the terms of
-// the WPILib BSD license file in the root directory of this project.
-
 package frc.robot;
 
 import org.wpilib.command2.Command;
 import org.wpilib.command2.Commands;
 import org.wpilib.command2.button.CommandXboxController;
 import org.wpilib.command2.button.RobotModeTriggers;
-import org.wpilib.command2.button.Trigger;
 import org.wpilib.driverstation.Alliance;
 import org.wpilib.driverstation.MatchState;
 import org.wpilib.math.interpolation.InterpolatingDoubleTreeMap;
 import org.wpilib.tunable.Selectable;
 import org.wpilib.tunable.Tunables;
 import static org.wpilib.units.Units.Degrees;
+import static org.wpilib.units.Units.Meters;
 import static org.wpilib.units.Units.MilliOhms;
+import static org.wpilib.units.Units.RadiansPerSecond;
 import static org.wpilib.units.Units.Volts;
 import org.wpilib.units.measure.Angle;
+import org.wpilib.units.measure.AngularVelocity;
+import org.wpilib.units.measure.Distance;
 
 import com.pathplanner.lib.auto.AutoBuilder;
 
 import frc.robot.config.ConfigLoader;
 import frc.robot.config.MechanismJsonConfig;
 import frc.robot.subsystems.ArmSubsystem;
+import frc.robot.subsystems.ElevatorSubsystem;
+import frc.robot.subsystems.FlywheelSubsystem;
+import frc.robot.subsystems.PivotSubsystem;
 import frc.robot.subsystems.SwerveDriveSubsystem;
 import frc.robot.subsystems.TurretSubsystem;
 import yams.commands2.swerve.SwerveInputStream;
 import yams.core.motorcontrollers.simulation.BatterySim;
 
+
+public class RobotContainer {
 /**
  * This class is where the bulk of the robot should be declared. Since
- * Command-based is a "declarative" paradigm, very
- * little robot logic should actually be handled in the {@link Robot} periodic
- * methods (other than the scheduler calls).
- * Instead, the structure of the robot (including subsystems, commands, and
- * trigger mappings) should be declared here.
+ * Command-based is a "declarative" paradigm, very little robot logic should
+ * actually be handled in the {@link Robot} periodic methods (other than the
+ * scheduler calls). Instead, the structure of the robot (including
+ * subsystems, commands, and trigger mappings) should be declared here.
  */
-public class RobotContainer {
 
-  // Read mechanism configuration from JSON in deploy/mechanisms/subsystemsjson.json
-  //private final MechanismJsonConfig cfg = ConfigLoader.load("mechanisms/subsystemsjson", MechanismJsonConfig.class);
+  // The driver's controller
+  private final CommandXboxController driverXbox = new CommandXboxController(0);
 
-  // Replace with CommandPS4Controller or CommandJoystick if needed
-  final CommandXboxController driverXbox = new CommandXboxController(0);
-
-  // Establish a Selectable that is published as a tunable, allowing selection of
-  // desired auto.
-  // Built from PathPlanner's AutoBuilder once the swerve subsystem has configured
-  // it, so autos discovered in
-  // deploy/pathplanner/autos (e.g. "New Auto") show up automatically.
-  private final Selectable<Command> autoChooser;
-
-  // The robot's subsystems and commands are defined here...
-  private final SwerveDriveSubsystem swerve = new SwerveDriveSubsystem();
-
-  private final TurretSubsystem turret;
-
+  // The robot's subsystems and commands
+  // Subsystems are instantiated only if enabled in the JSON configuration file.
+  private final SwerveDriveSubsystem swerve;
+  private final SwerveInputStream driveStream;
+    
   private final ArmSubsystem arm;
+  private final ElevatorSubsystem elevator;
+  private final FlywheelSubsystem flywheel;
+  private final PivotSubsystem pivot;
+  private final TurretSubsystem turret;
 
   // YALL (Limelight) and PhotonLib have no 2027_alpha7 vendordep yet, so the
   // vision subsystems live in the example's
   // disabled-vision/ folder, outside the build. Move them back into java/ and
   // restore these once they do.
+
   // private final LimelightVisionSubsystem limelightVision = new
   // LimelightVisionSubsystem(swerve);
   // private final PhotonVisionSubsystem photonVision = new
@@ -73,130 +70,184 @@ public class RobotContainer {
   // robot) and heading control (the right stick points the way the robot should
   // face).
   private boolean headingControlEnabled = false;
+  
+  // Establish a Selectable that is published as a tunable, allowing selection of
+  // desired auto.
+  // Built from PathPlanner's AutoBuilder once the swerve subsystem has configured
+  // it, so autos discovered in
+  // deploy/pathplanner/autos (e.g. "New Auto") show up automatically.
+  private final Selectable<Command> autoChooser;
 
-  // Field relative drive stream. Xbox sticks read negative when pushed
-  // forward/left, so every axis is negated:
-  // - translation: left stick forward drives away from the driver station, left
-  // drives left.
-  // - angular velocity: right stick right spins clockwise (YAMS' positive
-  // rotation is counter-clockwise).
-  // - heading: the right stick points the direction to face, so up faces away
-  // from the driver station.
-  // Translation is alliance relative (flipped on red) by YAMS; the heading axes
-  // are flipped here to match, since a
-  // field relative heading is not.
-  private final SwerveInputStream driveStream = swerve.getAngularVelocityStream(
-      () -> -driverXbox.getLeftY(),
-      () -> -driverXbox.getLeftX(),
-      () -> -driverXbox.getRightX())
-    .withControllerHeadingAxis(
-          () -> -driverXbox.getRightX() * allianceSign(),
-          () -> -driverXbox.getRightY() * allianceSign())
-      .withHeadingControl(
-          () -> headingControlEnabled)
-      .withDeadband(
-          0.05)
-      .withAllianceRelativeControl()
-      ;
-
+  
   public RobotContainer() {
-
+  /*
+  * Constructor creates subsystems enabled by configuration.
+  */
+    // Load the mechanism configuration from JSON and use it to configure the
+    // subsystems. This allows the same code to run on different robots with
+    // different mechanisms, as long as the JSON is updated to match.
     MechanismJsonConfig cfg = ConfigLoader.load("mechanisms/mechanisms.json", MechanismJsonConfig.class);
     
-    turret = new TurretSubsystem(cfg.turret());
+    if (cfg.swerve().enabled()) {
+      swerve = new SwerveDriveSubsystem();
+      driveStream = swerveDriveInputStream();
+    } else {
+      swerve = null;
+      driveStream = null;
+    }
 
-    arm = new ArmSubsystem(cfg.arm());
+    turret = (cfg.turret().enabled() ? new TurretSubsystem(cfg.turret()) : null);
 
-    ///////////////////
+    arm = (cfg.arm().enabled() ? new ArmSubsystem(cfg.arm()) : null);
+
+    elevator = (cfg.elevator().enabled() ? new ElevatorSubsystem(cfg.elevator()) : null);
+
+    flywheel = (cfg.flywheel().enabled() ? new FlywheelSubsystem(cfg.flywheel()) : null);
+
+    pivot = (cfg.pivot().enabled() ? new PivotSubsystem(cfg.pivot()) : null);
+
     configureBatterySim();
 
     autoChooser = AutoBuilder.buildAutoChooser();
     Tunables.publish("Auto Chooser", autoChooser);
 
     configureBindings();
-  }
+    
+  } //RobotContainer()
 
+    private SwerveInputStream swerveDriveInputStream() {
+        
+    // Field relative drive stream. Xbox sticks read negative when pushed
+    // forward/left, so every axis is negated:
+    // - translation: left stick forward drives away from the driver station, left
+    // drives left.
+    // - angular velocity: right stick right spins clockwise (YAMS' positive
+    // rotation is counter-clockwise).
+    // - heading: the right stick points the direction to face, so up faces away
+    // from the driver station.
+    // Translation is alliance relative (flipped on red) by YAMS; the heading axes
+    // are flipped here to match, since a
+    // field relative heading is not.
+    return swerve.getAngularVelocityStream(
+            () -> -driverXbox.getLeftY(),
+            () -> -driverXbox.getLeftX(),
+            () -> -driverXbox.getRightX())
+            .withControllerHeadingAxis(
+                    () -> -driverXbox.getRightX() * allianceSign(),
+                    () -> -driverXbox.getRightY() * allianceSign())
+            .withHeadingControl(
+                    () -> headingControlEnabled)
+            .withDeadband(
+                    0.05)
+            .withAllianceRelativeControl();
+    
+  }
+  
+  private void configureBindings() {
+  /**
+   * trigger->command mappings.
+   */
+
+    // Swerve.
+    if (swerve != null) {
+      swerve.setDefaultCommand(swerve.driveFieldRelative(driveStream));
+
+      // driverXbox.a().onTrue(Commands.runOnce(() -> headingControlEnabled =
+      // !headingControlEnabled));
+      driverXbox.b().whileTrue(swerve.sysIdModule("frontleft"));
+      // driverXbox.x().whileTrue(swerve.driveToPose(new Pose2d(Meters.of(3),
+      // Meters.of(3), Rotation2d.fromDegrees(180))));
+      // driverXbox.y().whileTrue(swerve.driveToPoseYAMS(new Pose2d(Meters.of(3),
+      // Meters.of(3), Rotation2d.fromDegrees(180))));
+      driverXbox.menu().and(driverXbox.view()).onTrue(swerve.zeroGyro());
+
+      // Utility (formerly test) mode is for YAMS' live tuning: hold the drive with an
+      // idle command so the default drive
+      // command doesn't fight the tuning command. See the "Live tuning" section of
+      // the README.
+      RobotModeTriggers.utility().whileTrue(Commands.idle(swerve).withName("Live Tuning"));
+    }
+
+    // Arm.
+    if (arm != null) {
+
+      arm.setDefaultCommand(arm.runTo(Angle.ofBaseUnits(0.0, Degrees), Angle.ofBaseUnits(1.0, Degrees)));
+
+      driverXbox.a().whileTrue(arm.runTo(Angle.ofBaseUnits(90.0, Degrees), Angle.ofBaseUnits(1.0, Degrees)));
+    }
+
+    // Elevator.
+    if (elevator != null) {
+
+      elevator.setDefaultCommand(elevator.runTo(Distance.ofBaseUnits(0.0, Meters), Distance.ofBaseUnits(0.1, Meters)));
+      //driverXbox.b().whileTrue(elevator.runTo(Angle.ofBaseUnits(90.0, Degrees), Angle.ofBaseUnits(1.0, Degrees)));
+    }
+
+    // Flywheel.
+    if (flywheel != null) {
+      flywheel.setDefaultCommand(
+          flywheel.run(AngularVelocity.ofBaseUnits(0.0, RadiansPerSecond))
+      );
+      //driverXbox.b().whileTrue(flywheel.runToRPM(5000.0));
+    }
+    
+    // Pivot.
+    if (pivot != null) {
+      pivot.setDefaultCommand(pivot.runTo(Angle.ofBaseUnits(0.0, Degrees), Angle.ofBaseUnits(1.0, Degrees)));
+      //driverXbox.b().whileTrue(pivot.runTo(Angle.ofBaseUnits(90.0, Degrees), Angle.ofBaseUnits(1.0, Degrees)));
+    }
+
+    // Turret.
+    if (turret != null) {
+      turret.setDefaultCommand(turret.runTo(Degrees.of(0.0), Degrees.of(1.0)));
+
+      driverXbox.x().whileTrue(turret.runTo(Degrees.of(90.0), Degrees.of(1.0)));
+      driverXbox.y().whileTrue(turret.runTo(Degrees.of(-90.0), Degrees.of(1.0)));
+      driverXbox.dpadUp().whileTrue(turret.runTo(Degrees.of(0.0), Degrees.of(1.0)));
+
+    }
+  }
+    
+
+  private void configureBatterySim() {
   /**
    * Configure the simulated battery's state-of-charge curve and discharge
    * behavior.
    */
-  private void configureBatterySim() {
-    InterpolatingDoubleTreeMap wornBatteryCurve = new InterpolatingDoubleTreeMap();
-    wornBatteryCurve.put(0.00, 6.0);
-    wornBatteryCurve.put(0.05, 6.5);
-    wornBatteryCurve.put(0.10, 9.5);
-    wornBatteryCurve.put(0.20, 10.2);
-    wornBatteryCurve.put(0.40, 10.6);
-    wornBatteryCurve.put(0.60, 10.9);
-    wornBatteryCurve.put(0.80, 11.2);
-    wornBatteryCurve.put(0.90, 11.4);
-    wornBatteryCurve.put(1.00, 11.6);
-    BatterySim.replaceSOCInterpolation(wornBatteryCurve);
-    BatterySim.enableDischarge(18, Volts.of(11), MilliOhms.of(20));
+   
+      InterpolatingDoubleTreeMap wornBatteryCurve = new InterpolatingDoubleTreeMap();
+      wornBatteryCurve.put(0.00, 6.0);
+      wornBatteryCurve.put(0.05, 6.5);
+      wornBatteryCurve.put(0.10, 9.5);
+      wornBatteryCurve.put(0.20, 10.2);
+      wornBatteryCurve.put(0.40, 10.6);
+      wornBatteryCurve.put(0.60, 10.9);
+      wornBatteryCurve.put(0.80, 11.2);
+      wornBatteryCurve.put(0.90, 11.4);
+      wornBatteryCurve.put(1.00, 11.6);
+      BatterySim.replaceSOCInterpolation(wornBatteryCurve);
+      BatterySim.enableDischarge(18, Volts.of(11), MilliOhms.of(20));
   }
-
-  /**
-   * Use this method to define your trigger->command mappings. Triggers can be
-   * created via the
-   * {@link Trigger#Trigger(java.util.function.BooleanSupplier)} constructor with
-   * an arbitrary predicate, or via the
-   * named factories in {@link org.wpilib.command2.button.CommandGenericHID}'s
-   * subclasses for
-   * {@link CommandXboxController
-   * Xbox}/{@link org.wpilib.command2.button.CommandPS4Controller PS4}
-   * controllers or {@link org.wpilib.command2.button.CommandJoystick Flight
-   * joysticks}.
-   */
-  private void configureBindings() {
-    // Swerve.
-    swerve.setDefaultCommand(swerve.driveFieldRelative(driveStream));
-
-    // driverXbox.a().onTrue(Commands.runOnce(() -> headingControlEnabled =
-    // !headingControlEnabled));
-    driverXbox.b().whileTrue(swerve.sysIdModule("frontleft"));
-    // driverXbox.x().whileTrue(swerve.driveToPose(new Pose2d(Meters.of(3),
-    // Meters.of(3), Rotation2d.fromDegrees(180))));
-    // driverXbox.y().whileTrue(swerve.driveToPoseYAMS(new Pose2d(Meters.of(3),
-    // Meters.of(3), Rotation2d.fromDegrees(180))));
-    driverXbox.menu().and(driverXbox.view()).onTrue(swerve.zeroGyro());
-
-    // Utility (formerly test) mode is for YAMS' live tuning: hold the drive with an
-    // idle command so the default drive
-    // command doesn't fight the tuning command. See the "Live tuning" section of
-    // the README.
-    RobotModeTriggers.utility().whileTrue(Commands.idle(swerve).withName("Live Tuning"));
-
-    // Turret.
-    turret.setDefaultCommand(turret.runTo(Degrees.of(0.0), Degrees.of(1.0)));
-
-    driverXbox.x().whileTrue(turret.runTo(Degrees.of(90.0), Degrees.of(1.0)));
-    driverXbox.y().whileTrue(turret.runTo(Degrees.of(-90.0), Degrees.of(1.0)));
-    driverXbox.dpadUp().whileTrue(turret.runTo(Degrees.of(0.0), Degrees.of(1.0)));
-
-    // Arm.
-    arm.setDefaultCommand(arm.runTo(Angle.ofBaseUnits(0.0, Degrees), Angle.ofBaseUnits(1.0, Degrees)));
-
-    driverXbox.a().whileTrue(arm.runTo(Angle.ofBaseUnits(90.0, Degrees), Angle.ofBaseUnits(1.0, Degrees)));
-
-  }
-
-  /**
+    
+    private static double allianceSign() {
+  /*
    * Sign that turns a blue alliance relative input into an alliance relative one:
    * -1 on the red alliance (whose
    * driver station faces the other way down the field), 1 otherwise.
    *
    * @return -1 on the red alliance, 1 otherwise.
    */
-  private static double allianceSign() {
+  
     return MatchState.getAlliance().orElse(Alliance.BLUE) == Alliance.RED ? -1 : 1;
   }
 
+  public Command getAutonomousCommand() {
   /**
    * Use this to pass the autonomous command to the main {@link Robot} class.
    *
    * @return the command to run in autonomous
    */
-  public Command getAutonomousCommand() {
+  
     // Pass in the selected auto from the SmartDashboard as our desired autnomous
     // commmand
     return autoChooser.getSelected();
