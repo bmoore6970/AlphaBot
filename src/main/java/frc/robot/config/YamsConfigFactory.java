@@ -3,7 +3,10 @@ package frc.robot.config;
 import org.wpilib.command2.Subsystem;
 import org.wpilib.math.controller.ArmFeedforward;
 import org.wpilib.math.controller.ElevatorFeedforward;
+import org.wpilib.math.controller.PIDController;
 import org.wpilib.math.controller.SimpleMotorFeedforward;
+import org.wpilib.math.geometry.Pose2d;
+import org.wpilib.math.geometry.Rotation2d;
 import static org.wpilib.units.Units.Amps;
 import static org.wpilib.units.Units.Degrees;
 import static org.wpilib.units.Units.DegreesPerSecond;
@@ -20,8 +23,10 @@ import frc.robot.config.MechanismJsonConfig.ElevatorCfg;
 import frc.robot.config.MechanismJsonConfig.FlywheelCfg;
 import frc.robot.config.MechanismJsonConfig.MotorConfig;
 import frc.robot.config.MechanismJsonConfig.PivotCfg;
+import frc.robot.config.MechanismJsonConfig.SwerveCfg;
 import frc.robot.config.MechanismJsonConfig.TurretCfg;
 import yams.commands2.config.SmartMotorControllerConfig;
+import yams.commands2.config.SwerveDriveConfig;
 import yams.core.gearing.GearBox;
 import yams.core.gearing.MechanismGearing;
 import yams.core.mechanisms.config.ArmConfig;
@@ -30,8 +35,39 @@ import yams.core.mechanisms.config.FlyWheelConfig;
 import yams.core.mechanisms.config.PivotConfig;
 
 public final class YamsConfigFactory {
+/*
+** Class Methods to build YAMS motor and mechanism configurations
+** from the JSON configuration file.
+** This class is not instantiable.
+*/
 
     private YamsConfigFactory() {
+    }
+
+    public static SwerveDriveConfig buildSwerveConfig(Subsystem subsystem, SwerveCfg cfg) {
+        return new SwerveDriveConfig()
+         .withStartingPose(new Pose2d(3, 3, new Rotation2d(0.0))) // for sim
+         .withSubsystem(subsystem)
+         .withTranslationController(
+            new PIDController(
+               cfg.translationPid().kP(), 
+               cfg.translationPid().kI(), 
+               cfg.translationPid().kD()
+            )
+         )
+         // YAMS stops any module asked for less than 0.1 m/s (its default module
+         // velocity deadband), so a weak
+         // rotation gain leaves heading control and driveToPoseYAMS short of their
+         // target. At kP = 3 that dead zone
+         // is under 4.5 degrees.
+         .withRotationController(
+            new PIDController(
+               cfg.rotationPid().kP(),
+               cfg.rotationPid().kI(),
+               cfg.rotationPid().kD()
+            )
+         )
+         .withTelemetry(cfg.telemetry().name(), cfg.telemetry().verbosity());
     }
 
     // =========================================================================

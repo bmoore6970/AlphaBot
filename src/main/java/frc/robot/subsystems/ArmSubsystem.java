@@ -40,7 +40,6 @@ public class ArmSubsystem extends SubsystemBase {
         DCMotor.getNEO(1),
         smartMotorConfig);
 
-    // The vendor motor controller object: a SPARK MAX with CAN ID 2 on CAN bus CAN_S1.
     this.arm = new Arm(YamsConfigFactory.buildArmConfig(cfg), smartMotor);
   }
 

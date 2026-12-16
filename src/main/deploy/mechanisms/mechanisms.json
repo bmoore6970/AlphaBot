@@ -6,10 +6,26 @@
 
   "swerve": {
     "*": "Bulk of the swerve drive configuration is defined in separate YAMS structure",
-    "enabled": true
-  },
-  "arm": {
     "enabled": true,
+    "hasCamera": true,
+    "translationPid": {
+        "kP": 4.0,
+        "kI": 0.0,
+        "kD": 0.0
+      },
+      "rotationPid": {
+        "kP": 4.0,
+        "kI": 0.0,
+        "kD": 0.0
+      },
+      "telemetry":{
+        "name": "Swerve",
+        "verbosity":"HIGH"
+      }
+  },
+
+  "arm": {
+    "enabled": false,
     "lengthMeters": 0.45,
     "massKg": 4.2,
     "hardLimits": {
@@ -69,7 +85,7 @@
   },
 
   "elevator": {
-    "enabled": false,
+    "enabled": true,
     "drumRadiusMeters": 0.0254,
     "carriageMassKg": 6.5,
     "hardLimitsMeters": {
@@ -185,66 +201,11 @@
       }
     }
   },
-  
-  "shooter": {
-    "enabled": false,
-    "diameterMeters": 0.1016,
-    "massKg": 0.5,
-    "telemetry": {
-      "name": "Shooter",
-      "verbosity": "LOW"
-    },
-    "motor": {
-      "canId": 4,
-      "canBus": "CAN_S1",
-      "inverted": false,
-      "zeroPowerMode": "COAST",
-      "controlMode": "CLOSED_LOOP",
-      "statorCurrentLimitAmps": 50.0,
-      "reductionStages": [
-        1.5
-      ],
-      "pid": {
-        "kP": 0.2,
-        "kI": 0.0,
-        "kD": 0.0
-      },
-      "simPid": {
-        "kP": 0.2,
-        "kI": 0.0,
-        "kD": 0.0
-      },
-      "feedforward": {
-        "kS": 0.1,
-        "kG": 0.0,
-        "kV": 0.12,
-        "kA": 0.01
-      },
-      "simFeedforward": {
-        "kS": 0.1,
-        "kG": 0.0,
-        "kV": 0.12,
-        "kA": 0.01
-      },
-      "profile": {
-        "maxVelocity": 6000.0,
-        "maxAcceleration": 12000.0
-      },
-      "softLimits": {
-        "min": 0.0,
-        "max": 0.0
-      },
-      "startingPosition": 0.0,
-      "telemetry": {
-        "name": "ShooterMotor",
-        "verbosity": "LOW"
-      }
-    }
-    
-  },
 
   "pivot": {
     "enabled": false,
+    "lengthMeters": 0.45,
+    "massKg": 4.2,
     "hardLimitsDegrees": {
       "min": -45.0,
       "max": 115.0
@@ -303,6 +264,7 @@
 
   "turret": {
     "enabled": true,
+    "hasCamera": true,
     "radiusMeters": 0.15,
     "massKg": 2.0,
     "hardLimitsDegrees": {

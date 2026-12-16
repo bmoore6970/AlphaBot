@@ -11,14 +11,20 @@ import org.wpilib.command2.SubsystemBase;
 import org.wpilib.command2.sysid.SysIdRoutine;
 import org.wpilib.driverstation.Alliance;
 import org.wpilib.driverstation.MatchState;
+import org.wpilib.fields.Field;
+import org.wpilib.fields.Fields;
 import org.wpilib.framework.RobotBase;
-import org.wpilib.math.controller.PIDController;
 import org.wpilib.math.estimator.SwerveDrivePoseEstimator;
 import org.wpilib.math.geometry.Pose2d;
+import org.wpilib.math.geometry.Pose3d;
 import org.wpilib.math.geometry.Rotation2d;
 import org.wpilib.math.geometry.Rotation3d;
+import org.wpilib.math.geometry.Transform3d;
+import org.wpilib.math.geometry.Translation3d;
+import org.wpilib.math.util.Units;
 import org.wpilib.smartdashboard.Field2d;
 import org.wpilib.system.Filesystem;
+import org.wpilib.telemetry.Telemetry;
 import static org.wpilib.units.Units.DegreesPerSecond;
 import static org.wpilib.units.Units.DegreesPerSecondPerSecond;
 import static org.wpilib.units.Units.MetersPerSecond;
@@ -28,299 +34,396 @@ import static org.wpilib.units.Units.Seconds;
 import static org.wpilib.units.Units.Volts;
 
 import com.ctre.phoenix6.hardware.Pigeon2;
+import com.limelightvision.Limelight;
 import com.pathplanner.lib.auto.AutoBuilder;
 import com.pathplanner.lib.config.PIDConstants;
 import com.pathplanner.lib.config.RobotConfig;
 import com.pathplanner.lib.controllers.PPHolonomicDriveController;
 import com.pathplanner.lib.path.PathConstraints;
 
+import frc.robot.config.MechanismJsonConfig.SwerveCfg;
+import frc.robot.config.YamsConfigFactory;
 import swervelib.commands2.SwerveParser;
 import swervelib.core.parser.SwerveParser.SwerveDriveDevices;
+import yall.VisionCamera;
+import yall.VisionCameraConfig;
+import yall.cameras.LimelightWrapper;
+import yall.sim.CameraModel;
+import yall.sim.VisionSim;
 import yams.commands2.config.SwerveDriveConfig;
 import yams.commands2.swerve.SwerveDrive;
 import yams.commands2.swerve.SwerveInputStream;
 import yams.core.mechanisms.swerve.SwerveModule;
 import yams.core.motorcontrollers.SmartMotorController;
-import yams.core.telemetry.SwerveDriveTelemetryConfig;
-import yams.core.telemetry.enums.TelemetryVerbosity;
 
 public class SwerveDriveSubsystem extends SubsystemBase
 {
 
-  /**
-   * Constraints used when pathfinding to a point with PathPlanner, matching the defaults configured in the
-   * PathPlanner GUI settings.
-   */
-  private static final PathConstraints PATHFINDING_CONSTRAINTS = new PathConstraints(
-      MetersPerSecond.of(3.0), MetersPerSecondPerSecond.of(3.0),
-      DegreesPerSecond.of(540), DegreesPerSecondPerSecond.of(720));
+   /**
+    * Constraints used when pathfinding to a point with PathPlanner, matching the
+    * defaults configured in the PathPlanner GUI settings.
+    */
+   private static final PathConstraints PATHFINDING_CONSTRAINTS = new PathConstraints(
+         MetersPerSecond.of(3.0), MetersPerSecondPerSecond.of(3.0), DegreesPerSecond.of(540),
+         DegreesPerSecondPerSecond.of(720)
+   );
 
-  private final SwerveDrive                   drive;
-  private final Pigeon2                       gyro;
+   private final SwerveDrive drive;
+   private final Pigeon2 gyro;
+   // private final SwerveDrivePoseEstimator poseEstimator;
+   private final VisionCamera camera;
 
+   public SwerveDriveSubsystem(SwerveCfg cfg)
+   {
+      /*
+       ** Put the swerve drive together.
+       */
+      SwerveDriveConfig swerveConfig = YamsConfigFactory.buildSwerveConfig(this, cfg);
+      SwerveParser.parse(new File(Filesystem.getDeployDirectory(), "swerve"));
+      SwerveDriveDevices<SwerveDrive> devices = SwerveParser.createSwerveDriveDevices(swerveConfig);
+      drive = devices.swerveDrive();
+      gyro = (Pigeon2) devices.gyro();
+      // You can also create the SwerveDrive without the ability to retrieve the
+      // devices like this.
+      // drive = SwerveParser.createSwerveDrive(cfg);
 
-  public SwerveDriveSubsystem()
-  {
-    var cfg = new SwerveDriveConfig()
-        .withStartingPose(new Pose2d(3, 3, Rotation2d.ZERO))
-        .withSubsystem(this)
-        .withTranslationController(new PIDController(4, 0, 0))
-        // YAMS stops any module asked for less than 0.1 m/s (its default module velocity deadband), so a weak
-        // rotation gain leaves heading control and driveToPoseYAMS short of their target. At kP = 3 that dead zone
-        // is under 4.5 degrees.
-        .withRotationController(new PIDController(3, 0, 0))
-        .withTelemetry("swerve", new SwerveDriveTelemetryConfig(TelemetryVerbosity.HIGH));
+      /*
+      * Set up our chassis camera if we have one.
+      */
+      if (cfg.hasCamera())
+      {
+         // Choose a field
+         Field field = Field.loadField(Fields.FRC_2026_REBUILT_WELDED);
+         VisionSim.setDefault(new VisionSim("YALL", field));
 
-    SwerveParser.parse(new File(Filesystem.getDeployDirectory(), "swerve"));
-    SwerveDriveDevices<SwerveDrive> devices = SwerveParser.createSwerveDriveDevices(cfg);
-    drive = devices.swerveDrive();
-    gyro = (Pigeon2) devices.gyro();
-    // You can also create the SwerveDrive without the ability to retrieve the devices like this.
-    // drive = SwerveParser.createSwerveDrive(cfg);
+         // Camera location
+         Transform3d robotToCamera = new Transform3d(
+               new Translation3d(0.30, 0.0, 0.25), new Rotation3d(0.0, Units.degreesToRadians(-15.0), 0.0)
+         );
 
-    configurePathPlanner();
-  }
+         Pose3d cameraPose = new Pose3d(robotToCamera.getTranslation(), robotToCamera.getRotation());
 
-  /**
-   * Configure {@link AutoBuilder} to {@link SwerveDrive} so that {@link Command}s built from PathPlanner paths and
-   * autos can drive this subsystem.
-   */
-  private void configurePathPlanner()
-  {
-    RobotConfig config;
-    try
-    {
-      config = RobotConfig.fromGUISettings();
-    } catch (IOException | ParseException e)
-    {
-      throw new RuntimeException("Failed to load PathPlanner GUI settings", e);
-    }
+         camera = new LimelightWrapper(
+               new Limelight(Limelight.SYSTEMCORE_USB0, cameraPose),
+               new VisionCameraConfig()
+                  .withCameraModel(CameraModel.LIMELIGHT_3G)
+                  .withRobotToCamera(robotToCamera)
+                  .withField(field)
+                  // connect to http://localhost:1181 (raw) 1182 (processed) to see simulated field.
+                  .withSimulatedVideoStreams(true)  // draw the AprilTags the camera sees
+                  .withSimulatedWireframe(true) // draw floors and walls
+         );
+      } else
+      {
+         camera = null;
+      }
+      // YALL automatically loads the default AprilTag field layout—no setFieldLayout
+      // needed!
+      // if (RobotBase.isSimulation()) {
+      // VisionSim.getDefault().addCamera(camera);
+      // }
 
-    AutoBuilder.configure(
-        drive::getPose,
-        drive::resetOdometry,
-        drive::getRobotRelativeSpeed,
-        (speeds, feedforwards) -> drive.setRobotRelativeChassisSpeeds(speeds, feedforwards.linearForces()),
-        new PPHolonomicDriveController(new PIDConstants(5.0, 0.0, 0.0), new PIDConstants(5.0, 0.0, 0.0)),
-        config,
-        () -> MatchState.getAlliance().orElse(Alliance.BLUE) == Alliance.RED,
-        this
-    );
-  }
+      configurePathPlanner();
+   }
 
-  /**
-   * Drive to the given pose with PathPlanner's on-the-fly pathfinding, which plans a path around the field's obstacles
-   * (from {@code deploy/pathplanner/navgrid.json}) and follows it with the {@link PPHolonomicDriveController}
-   * configured in {@link #configurePathPlanner()}. The robot comes to a stop at the pose.
-   *
-   * @param pose {@link Pose2d} to drive to. Field relative, blue-origin where 0deg is facing towards RED alliance.
-   * @return {@link Command} that pathfinds to the pose, ending when it arrives.
-   */
-  public Command driveToPose(Pose2d pose)
-  {
-    return AutoBuilder.pathfindToPose(pose, PATHFINDING_CONSTRAINTS, MetersPerSecond.of(0));
-  }
+   /**
+    * Configure {@link AutoBuilder} to {@link SwerveDrive} so that {@link Command}s
+    * built from PathPlanner paths and autos can drive this subsystem.
+    */
+   private void configurePathPlanner()
+   {
+      RobotConfig config;
+      try
+      {
+         config = RobotConfig.fromGUISettings();
+      } 
+      catch (IOException | ParseException e)
+      {
+         throw new RuntimeException("Failed to load PathPlanner GUI settings", e);
+      }
 
-  /**
-   * Drive straight to the given pose with YAMS' {@link SwerveDrive#driveToPose(Pose2d)}, using the translation and
-   * rotation PID controllers from the {@link SwerveDriveConfig}. No path planning, so nothing steers it around
-   * obstacles; it runs until canceled.
-   *
-   * @param pose {@link Pose2d} to drive to. Field relative, blue-origin where 0deg is facing towards RED alliance.
-   * @return {@link Command} that drives to the pose.
-   */
-  public Command driveToPoseYAMS(Pose2d pose)
-  {
-    return drive.driveToPose(pose);
-  }
+      AutoBuilder.configure(
+         drive::getPose, 
+         drive::resetOdometry, 
+         drive::getRobotRelativeSpeed,
+         (speeds, feedforwards) -> drive.setRobotRelativeChassisSpeeds(speeds, feedforwards.linearForces()),
+         new PPHolonomicDriveController(
+            new PIDConstants(5.0, 0.0, 0.0), 
+            new PIDConstants(5.0, 0.0, 0.0)
+         ), 
+         config,
+         () -> MatchState.getAlliance().orElse(Alliance.BLUE) == Alliance.RED, 
+         this
+      );
+   }
 
-  /**
-   * Zero the gyro, resetting the robot's heading to face away from the driver station (0deg, red alliance side).
-   *
-   * @return {@link Command} that zeroes the gyro.
-   */
-  public Command zeroGyro()
-  {
-    return Commands.runOnce(drive::zeroOdometryHeading, this).withName("Zero Gyro");
-  }
+   /**
+    * Drive to the given pose with PathPlanner's on-the-fly pathfinding, which
+    * plans a path around the field's obstacles (from
+    * {@code deploy/pathplanner/navgrid.json}) and follows it with the
+    * {@link PPHolonomicDriveController} configured in
+    * {@link #configurePathPlanner()}. The robot comes to a stop at the pose.
+    *
+    * @param pose {@link Pose2d} to drive to. Field relative, blue-origin where
+    *             0deg is facing towards RED alliance.
+    * @return {@link Command} that pathfinds to the pose, ending when it arrives.
+    */
+   public Command driveToPose(
+         Pose2d pose
+   )
+   {
+      return AutoBuilder.pathfindToPose(pose, PATHFINDING_CONSTRAINTS, MetersPerSecond.of(0));
+   }
 
-  public SwerveInputStream getAngularVelocityStream(DoubleSupplier x, DoubleSupplier y, DoubleSupplier rot)
-  {
-    return SwerveInputStream.of(drive, x, y, rot);
-  }
+   /**
+    * Drive straight to the given pose with YAMS'
+    * {@link SwerveDrive#driveToPose(Pose2d)}, using the translation and rotation
+    * PID controllers from the {@link SwerveDriveConfig}. No path planning, so
+    * nothing steers it around obstacles; it runs until canceled.
+    *
+    * @param pose {@link Pose2d} to drive to. Field relative, blue-origin where
+    *             0deg is facing towards RED alliance.
+    * @return {@link Command} that drives to the pose.
+    */
+   public Command driveToPoseYAMS(
+         Pose2d pose
+   )
+   {
+      return drive.driveToPose(pose);
+   }
 
-  /**
-   * Get the current heading of the robot, as reported by odometry.
-   *
-   * @return {@link Rotation2d} of the robot's heading.
-   */
-  public Rotation2d getHeading()
-  {
-    return drive.getGyroRotation3d().toRotation2d();
-  }
+   /**
+    * Zero the gyro, resetting the robot's heading to face away from the driver
+    * station (0deg, red alliance side).
+    *
+    * @return {@link Command} that zeroes the gyro.
+    */
+   public Command zeroGyro()
+   {
+      return Commands.runOnce(drive::zeroOdometryHeading, this).withName("Zero Gyro");
+   }
 
-  /**
-   * Get the gyro's full 3 axis orientation (roll, pitch, and yaw) as a {@link Rotation3d}.
-   * <p>
-   * {@link SwerveDrive#getGyroRotation3d()} already reports the robot's attitude, but yaw is the only axis MegaTag2
-   * pose estimation actually requires. This subsystem reads the raw {@link Pigeon2} device (via
-   * {@link SwerveParser#createSwerveDriveDevices}, see "How to access raw hardware devices" in the docs) to show how
-   * to get at the IMU directly, e.g. for its roll and pitch rates. That's a
-   * nice to have here, not a requirement. Any gyro that only reports yaw (NavX, ADIS16470, ADXRS450, or otherwise)
-   * still works fine for MegaTag2, and feeding it real roll and pitch could help or hurt the resulting pose
-   * depending on your camera mount and how noisy that data is, so don't treat it as free accuracy.
-   *
-   * @return {@link Rotation3d} of the gyro.
-   */
-  public Rotation3d getGyroRotation3d()
-  {
-    if (RobotBase.isSimulation())
-    {
-      // Only required if you cant simulate the gyro's orientation.'
-      return new Rotation3d(0, 0, drive.getSimPose().getRotation().getRadians());
-    }
-    return gyro.getRotation3d();
-  }
+   public SwerveInputStream getAngularVelocityStream(
+         DoubleSupplier x, DoubleSupplier y, DoubleSupplier rot
+   )
+   {
+      return SwerveInputStream.of(drive, x, y, rot);
+   }
 
-  // getGyroAngularVelocity() returned YALL's AngularVelocity3d for the Limelight subsystem (see disabled-vision/). YALL has no 2027_alpha7
-  // vendordep yet, so it is commented out until it does.
-//  /**
-//   * Get the robot's full 3 axis angular velocity (roll, pitch, and yaw rates), read directly off the raw
-//   * {@link Pigeon2} device obtained via {@link SwerveParser#createSwerveDriveDevices}. As with
-//   * {@link #getGyroRotation3d()}, only the yaw rate is required for MegaTag2. The roll and pitch rates are extra
-//   * accuracy this subsystem happens to have available because it grabbed the raw gyro, not something every robot
-//   * needs to supply.
-//   *
-//   * @return {@link AngularVelocity3d} of the gyro's roll, pitch, and yaw rates.
-//   */
-//  public AngularVelocity3d getGyroAngularVelocity()
-//  {
-//    // Only required if you cant simulate the angular velocity of the gyro.
-//    if (RobotBase.isSimulation())
-//      return new AngularVelocity3d(RotationsPerSecond.zero(), RotationsPerSecond.zero(), RotationsPerSecond.zero());
-//    return new AngularVelocity3d(gyro.getAngularVelocityXWorld().getValue(),
-//                                 gyro.getAngularVelocityYWorld().getValue(),
-//                                 gyro.getAngularVelocityZWorld().getValue());
-//  }
+   /**
+    * Get the current heading of the robot, as reported by odometry.
+    *
+    * @return {@link Rotation2d} of the robot's heading.
+    */
+   public Rotation2d getHeading()
+   {
+      return drive.getGyroRotation3d().toRotation2d();
+   }
 
-  /**
-   * Gets the measured pose (position and rotation) of the robot, as reported by odometry.
-   *
-   * @return The robot's pose.
-   */
-  public Pose2d getPose()
-  {
-    return drive.getPose();
-  }
+   /**
+    * Get the gyro's full 3 axis orientation (roll, pitch, and yaw) as a
+    * {@link Rotation3d}.
+    * <p>
+    * {@link SwerveDrive#getGyroRotation3d()} already reports the robot's attitude,
+    * but yaw is the only axis MegaTag2 pose estimation actually requires. This
+    * subsystem reads the raw {@link Pigeon2} device (via
+    * {@link SwerveParser#createSwerveDriveDevices}, see "How to access raw
+    * hardware devices" in the docs) to show how to get at the IMU directly, e.g.
+    * for its roll and pitch rates. That's a nice to have here, not a requirement.
+    * Any gyro that only reports yaw (NavX, ADIS16470, ADXRS450, or otherwise)
+    * still works fine for MegaTag2, and feeding it real roll and pitch could help
+    * or hurt the resulting pose depending on your camera mount and how noisy that
+    * data is, so don't treat it as free accuracy.
+    *
+    * @return {@link Rotation3d} of the gyro.
+    */
+   public Rotation3d getGyroRotation3d()
+   {
+      if (RobotBase.isSimulation())
+      {
+         // Only required if you cant simulate the gyro's orientation.'
+         return new Rotation3d(0, 0, drive.getSimPose().getRotation().getRadians());
+      }
+      return gyro.getRotation3d();
+   }
 
-  /**
-   * Reset the pose estimator (and, in simulation, the ground truth pose) to the given pose.
-   *
-   * @param pose Pose to reset to. Field relative, blue-origin.
-   */
-  public void resetOdometry(Pose2d pose)
-  {
-    drive.resetOdometry(pose);
-  }
+   // getGyroAngularVelocity() returned YALL's AngularVelocity3d for the Limelight
+   // subsystem (see disabled-vision/). YALL has no 2027_alpha7
+   // vendordep yet, so it is commented out until it does.
+   // /**
+   // * Get the robot's full 3 axis angular velocity (roll, pitch, and yaw rates),
+   // read directly off the raw
+   // * {@link Pigeon2} device obtained via {@link
+   // SwerveParser#createSwerveDriveDevices}. As with
+   // * {@link #getGyroRotation3d()}, only the yaw rate is required for MegaTag2.
+   // The roll and pitch rates are extra
+   // * accuracy this subsystem happens to have available because it grabbed the
+   // raw gyro, not something every robot
+   // * needs to supply.
+   // *
+   // * @return {@link AngularVelocity3d} of the gyro's roll, pitch, and yaw rates.
+   // */
+   // public AngularVelocity3d getGyroAngularVelocity()
+   // {
+   // // Only required if you cant simulate the angular velocity of the gyro.
+   // if (RobotBase.isSimulation())
+   // return new AngularVelocity3d(RotationsPerSecond.zero(),
+   // RotationsPerSecond.zero(), RotationsPerSecond.zero());
+   // return new AngularVelocity3d(gyro.getAngularVelocityXWorld().getValue(),
+   // gyro.getAngularVelocityYWorld().getValue(),
+   // gyro.getAngularVelocityZWorld().getValue());
+   // }
 
-  /**
-   * Get the {@link Field2d} used to display the robot's pose, so callers (e.g. vision subsystems) can publish
-   * additional {@link org.wpilib.smartdashboard.FieldObject2d}s onto the same field widget instead of
-   * creating their own.
-   *
-   * @return {@link Field2d} of the drive.
-   */
-  public Field2d getField2d()
-  {
-    return drive.getField2d();
-  }
+   /**
+    * Gets the measured pose (position and rotation) of the robot, as reported by
+    * odometry.
+    *
+    * @return The robot's pose.
+    */
+   public Pose2d getPose()
+   {
+      return drive.getPose();
+   }
 
-  /**
-   * Fuse a vision-derived pose measurement, e.g. from {@link frc.robot.subsystems.vision.LimelightVisionSubsystem}, into the
-   * drive's pose estimator.
-   *
-   * @param visionPose        Vision-measured {@link Pose2d}, field relative, blue-origin.
-   * @param timestampSeconds  Timestamp the measurement was taken at, matching {@link org.wpilib.system.Timer#getTimestamp()}.
-   */
-  public void addVisionMeasurement(Pose2d visionPose, double timestampSeconds)
-  {
-    drive.addVisionMeasurement(visionPose, timestampSeconds);
-  }
+   /**
+    * Reset the pose estimator (and, in simulation, the ground truth pose) to the
+    * given pose.
+    *
+    * @param pose Pose to reset to. Field relative, blue-origin.
+    */
+   public void resetOdometry(
+         Pose2d pose
+   )
+   {
+      drive.resetOdometry(pose);
+   }
 
-  /**
-   * Drive with a field relative {@link SwerveInputStream}. YAMS converts the field relative velocities with the same
-   * heading its heading controller uses (the gyro on a robot, the simulated heading in simulation).
-   *
-   * @param stream Field relative {@link SwerveInputStream}.
-   * @return {@link Command} that drives with the stream.
-   */
-  public Command driveFieldRelative(SwerveInputStream stream)
-  {
-    return run(() -> drive.setFieldRelativeChassisSpeeds(stream.get())).withName("Drive Field Relative");
-  }
+   /**
+    * Get the {@link Field2d} used to display the robot's pose, so callers (e.g.
+    * vision subsystems) can publish additional
+    * {@link org.wpilib.smartdashboard.FieldObject2d}s onto the same field widget
+    * instead of creating their own.
+    *
+    * @return {@link Field2d} of the drive.
+    */
+   public Field2d getField2d()
+   {
+      return drive.getField2d();
+   }
 
-  /**
-   * Create a {@link Command} that runs a full SysId characterization routine (quasistatic and dynamic, forward and
-   * reverse) on a single swerve module's drive motor. The module's azimuth is held pointed straight ahead for the
-   * duration of the test so only the drive motor is characterized.
-   *
-   * @param moduleName Name of the module to test, e.g. "frontleft", "frontright", "backleft", or "backright".
-   * @return {@link Command} that runs the full SysId routine on the given module.
-   */
-  public Command sysIdModule(String moduleName)
-  {
-    SwerveModule module = drive.getModule(moduleName).orElseThrow();
-    SmartMotorController azimuthMotor = module.getAzimuthMotorController();
+   /**
+    * Fuse a vision-derived pose measurement, e.g. from
+    * {@link frc.robot.subsystems.vision.LimelightVisionSubsystem}, into the
+    * drive's pose estimator.
+    *
+    * @param visionPose       Vision-measured {@link Pose2d}, field relative,
+    *                         blue-origin.
+    * @param timestampSeconds Timestamp the measurement was taken at, matching
+    *                         {@link org.wpilib.system.Timer#getTimestamp()}.
+    */
+   public void addVisionMeasurement(
+         Pose2d visionPose, double timestampSeconds
+   )
+   {
+      drive.addVisionMeasurement(visionPose, timestampSeconds);
+   }
 
-    SysIdRoutine routine = new SysIdRoutine(
-        new SysIdRoutine.Config(Volts.of(1).per(Second), Volts.of(7), Seconds.of(10)),
-        new SysIdRoutine.Mechanism(
-            azimuthMotor::setVoltage,
-            log -> log.motor(moduleName + "-azimuth")
-                      .voltage(azimuthMotor.getVoltage())
-                      .angularPosition(azimuthMotor.getMechanismPosition())
-                      .angularVelocity(azimuthMotor.getMechanismVelocity()),
-            this,
-            moduleName + "-azimuth"
-        )
-    );
+   /**
+    * Drive with a field relative {@link SwerveInputStream}. YAMS converts the
+    * field relative velocities with the same heading its heading controller uses
+    * (the gyro on a robot, the simulated heading in simulation).
+    *
+    * @param stream Field relative {@link SwerveInputStream}.
+    * @return {@link Command} that drives with the stream.
+    */
+   public Command driveFieldRelative(
+         SwerveInputStream stream
+   )
+   {
+      return run(() -> drive.setFieldRelativeChassisSpeeds(stream.get())).withName("Drive Field Relative");
+   }
 
-    return Commands.runOnce(() -> azimuthMotor.setPosition(Rotation2d.ZERO.getMeasure()))
-                   .andThen(routine.quasistatic(SysIdRoutine.Direction.FORWARD))
-                   .andThen(Commands.waitSeconds(1))
-                   .andThen(routine.quasistatic(SysIdRoutine.Direction.REVERSE))
-                   .andThen(Commands.waitSeconds(1))
-                   .andThen(routine.dynamic(SysIdRoutine.Direction.FORWARD))
-                   .andThen(Commands.waitSeconds(1))
-                   .andThen(routine.dynamic(SysIdRoutine.Direction.REVERSE))
-                   .withName("SysId " + moduleName + " Azimuth");
-  }
+   /**
+    * Create a {@link Command} that runs a full SysId characterization routine
+    * (quasistatic and dynamic, forward and reverse) on a single swerve module's
+    * drive motor. The module's azimuth is held pointed straight ahead for the
+    * duration of the test so only the drive motor is characterized.
+    *
+    * @param moduleName Name of the module to test, e.g. "frontleft", "frontright",
+    *                   "backleft", or "backright".
+    * @return {@link Command} that runs the full SysId routine on the given module.
+    */
+   public Command sysIdModule(
+         String moduleName
+   )
+   {
+      SwerveModule module = drive.getModule(moduleName).orElseThrow();
+      SmartMotorController azimuthMotor = module.getAzimuthMotorController();
 
-  @Override
-  public void periodic()
-  {
-    drive.updateTelemetry();
-  }
+      SysIdRoutine routine = new SysIdRoutine(
+            new SysIdRoutine.Config(Volts.of(1).per(Second), Volts.of(7), Seconds.of(10)),
+            new SysIdRoutine.Mechanism(
+                  azimuthMotor::setVoltage,
+                  log -> log.motor(moduleName + "-azimuth").voltage(azimuthMotor.getVoltage())
+                        .angularPosition(azimuthMotor.getMechanismPosition())
+                        .angularVelocity(azimuthMotor.getMechanismVelocity()),
+                  this, moduleName + "-azimuth"
+            )
+      );
 
-  @Override
-  public void simulationPeriodic()
-  {
-    drive.simIterate();
-  }
+      return Commands.runOnce(() -> azimuthMotor.setPosition(Rotation2d.ZERO.getMeasure()))
+            .andThen(routine.quasistatic(SysIdRoutine.Direction.FORWARD)).andThen(Commands.waitSeconds(1))
+            .andThen(routine.quasistatic(SysIdRoutine.Direction.REVERSE)).andThen(Commands.waitSeconds(1))
+            .andThen(routine.dynamic(SysIdRoutine.Direction.FORWARD)).andThen(Commands.waitSeconds(1))
+            .andThen(routine.dynamic(SysIdRoutine.Direction.REVERSE)).withName("SysId " + moduleName + " Azimuth");
+   }
 
-  public Pose2d getSimPose()
-  {
-    return drive.getSimPose();
-  }
+   @Override
+   public void periodic()
+   {
+      if (camera != null)
+      {
+         // YAGSL updates wheel odometry automatically; feed fresh heading into YALL
+         camera.setRobotOrientation(drive.getPose().getRotation());
+         camera.update();
 
-  public SwerveDrivePoseEstimator createPoseEstimator()
-  {
-    return new SwerveDrivePoseEstimator(drive.getKinematics(), gyro.getRotation2d(), drive.getModulePositions(), drive.getConfig().getInitialPose());
-  }
+         // 2. Pull any new vision measurements from the chassis camera
+         for (var estimate : camera.getEstimatedPoses())
+         {
+            drive.addVisionMeasurement(estimate.pose2d(), estimate.timestampSeconds(), estimate.stdDevs());
+         }
+      }
+   }
 
-  public void updatePoseEstimator(SwerveDrivePoseEstimator visionPoseEstimator)
-  {
-    visionPoseEstimator.update(gyro.getRotation2d(), drive.getModulePositions());
-  }
+   @Override
+   public void simulationPeriodic()
+   {
+      drive.simIterate(); // Advance simulated motor physics, encoders...
+      if (camera != null) {VisionSim.getDefault().update(drive.getSimPose());} // Move virtual camera to simulated pose.
+      drive.updateTelemetry(); // Push data to network tables.
+
+      // update simulated field.
+      drive.getField2d().getObject("Truth").setPose(drive.getSimPose());
+      Telemetry.log("Field", drive.getField2d());
+
+   }
+
+   public Pose2d getSimPose()
+   {
+      return drive.getSimPose();
+   }
+
+   public SwerveDrivePoseEstimator createPoseEstimator()
+   {
+      return new SwerveDrivePoseEstimator(
+            drive.getKinematics(), gyro.getRotation2d(), drive.getModulePositions(), drive.getConfig().getInitialPose()
+      );
+   }
+
+   public void updatePoseEstimator(
+         SwerveDrivePoseEstimator visionPoseEstimator
+   )
+   {
+      visionPoseEstimator.update(gyro.getRotation2d(), drive.getModulePositions());
+   }
 }
-

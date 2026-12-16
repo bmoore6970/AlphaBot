@@ -24,7 +24,11 @@ public record MechanismJsonConfig(
 
     @Json
     public record SwerveCfg(
-            boolean enabled
+            boolean enabled,
+            boolean hasCamera,
+            PidConfig translationPid,
+            PidConfig rotationPid,
+            TelemetryConfig telemetry
             ) {}
 
     @Json
@@ -73,6 +77,7 @@ public record MechanismJsonConfig(
     @Json
     public record TurretCfg(
             boolean enabled,
+            boolean hasCamera,
             double radiusMeters,
             double massKg,
             LimitsConfig hardLimitsDegrees,
