@@ -85,7 +85,7 @@
   },
 
   "elevator": {
-    "enabled": true,
+    "enabled": false,
     "drumRadiusMeters": 0.0254,
     "carriageMassKg": 6.5,
     "hardLimitsMeters": {
@@ -260,7 +260,7 @@
         "verbosity": "HIGH"
       }
     }
-  },
+  }, 
 
   "turret": {
     "enabled": true,

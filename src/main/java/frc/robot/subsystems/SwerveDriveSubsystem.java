@@ -11,8 +11,6 @@ import org.wpilib.command2.SubsystemBase;
 import org.wpilib.command2.sysid.SysIdRoutine;
 import org.wpilib.driverstation.Alliance;
 import org.wpilib.driverstation.MatchState;
-import org.wpilib.fields.Field;
-import org.wpilib.fields.Fields;
 import org.wpilib.framework.RobotBase;
 import org.wpilib.math.estimator.SwerveDrivePoseEstimator;
 import org.wpilib.math.geometry.Pose2d;
@@ -25,6 +23,7 @@ import org.wpilib.math.util.Units;
 import org.wpilib.smartdashboard.Field2d;
 import org.wpilib.system.Filesystem;
 import org.wpilib.telemetry.Telemetry;
+import static org.wpilib.units.Units.Degrees;
 import static org.wpilib.units.Units.DegreesPerSecond;
 import static org.wpilib.units.Units.DegreesPerSecondPerSecond;
 import static org.wpilib.units.Units.MetersPerSecond;
@@ -73,6 +72,15 @@ public class SwerveDriveSubsystem extends SubsystemBase
    // private final SwerveDrivePoseEstimator poseEstimator;
    private final VisionCamera camera;
 
+   // Camera location
+   private final Transform3d robotToCamera = 
+            new Transform3d(
+               new Translation3d(0.30, 0.0, 0.25), 
+               new Rotation3d(0.0, Units.degreesToRadians(-15.0), 0.0)
+         );
+
+   private boolean simCameraAdded = false;
+
    public SwerveDriveSubsystem(SwerveCfg cfg)
    {
       /*
@@ -87,20 +95,13 @@ public class SwerveDriveSubsystem extends SubsystemBase
       // devices like this.
       // drive = SwerveParser.createSwerveDrive(cfg);
 
+      System.out.printf("===>>> %s%n", "Swerve drive created.");
+
       /*
       * Set up our chassis camera if we have one.
       */
       if (cfg.hasCamera())
       {
-         // Choose a field
-         Field field = Field.loadField(Fields.FRC_2026_REBUILT_WELDED);
-         VisionSim.setDefault(new VisionSim("YALL", field));
-
-         // Camera location
-         Transform3d robotToCamera = new Transform3d(
-               new Translation3d(0.30, 0.0, 0.25), new Rotation3d(0.0, Units.degreesToRadians(-15.0), 0.0)
-         );
-
          Pose3d cameraPose = new Pose3d(robotToCamera.getTranslation(), robotToCamera.getRotation());
 
          camera = new LimelightWrapper(
@@ -108,23 +109,21 @@ public class SwerveDriveSubsystem extends SubsystemBase
                new VisionCameraConfig()
                   .withCameraModel(CameraModel.LIMELIGHT_3G)
                   .withRobotToCamera(robotToCamera)
-                  .withField(field)
+      
                   // connect to http://localhost:1181 (raw) 1182 (processed) to see simulated field.
                   .withSimulatedVideoStreams(true)  // draw the AprilTags the camera sees
-                  .withSimulatedWireframe(true) // draw floors and walls
+                  .withSimulatedWireframe(false) // draw floors and walls
          );
+
+         System.out.printf("===>>> %s%n", "Chassis camera created.");
       } else
       {
          camera = null;
       }
-      // YALL automatically loads the default AprilTag field layout—no setFieldLayout
-      // needed!
-      // if (RobotBase.isSimulation()) {
-      // VisionSim.getDefault().addCamera(camera);
-      // }
 
       configurePathPlanner();
-   }
+
+   } // swerveDriveSubsystem()
 
    /**
     * Configure {@link AutoBuilder} to {@link SwerveDrive} so that {@link Command}s
@@ -310,7 +309,25 @@ public class SwerveDriveSubsystem extends SubsystemBase
    {
       return drive.getField2d();
    }
+   
+   public Pose2d getSimPose()
+   {
+      return drive.getSimPose();
+   }
 
+   public SwerveDrivePoseEstimator createPoseEstimator()
+   {
+      return new SwerveDrivePoseEstimator(
+            drive.getKinematics(), gyro.getRotation2d(), drive.getModulePositions(), drive.getConfig().getInitialPose()
+      );
+   }
+
+   public void updatePoseEstimator(
+         SwerveDrivePoseEstimator visionPoseEstimator
+   )
+   {
+      visionPoseEstimator.update(gyro.getRotation2d(), drive.getModulePositions());
+   }
    /**
     * Fuse a vision-derived pose measurement, e.g. from
     * {@link frc.robot.subsystems.vision.LimelightVisionSubsystem}, into the
@@ -386,6 +403,11 @@ public class SwerveDriveSubsystem extends SubsystemBase
          // YAGSL updates wheel odometry automatically; feed fresh heading into YALL
          camera.setRobotOrientation(drive.getPose().getRotation());
          camera.update();
+         camera.getBestTarget().ifPresent(target -> {
+            Telemetry.log("Vision/best tag", target.fiducialId());
+            Telemetry.log("Vision/best yaw", Degrees.of(target.yawDegrees()));
+            Telemetry.log("Vision/best pitch", Degrees.of(target.pitchDegrees()));
+         });
 
          // 2. Pull any new vision measurements from the chassis camera
          for (var estimate : camera.getEstimatedPoses())
@@ -398,8 +420,19 @@ public class SwerveDriveSubsystem extends SubsystemBase
    @Override
    public void simulationPeriodic()
    {
+      if (!simCameraAdded) {
+         camera.getCameraSim().ifPresent(simCam -> {
+            VisionSim.getDefault().addCamera(simCam, robotToCamera);
+            simCameraAdded = true;
+         });
+      }
+
       drive.simIterate(); // Advance simulated motor physics, encoders...
-      if (camera != null) {VisionSim.getDefault().update(drive.getSimPose());} // Move virtual camera to simulated pose.
+
+      if (camera != null) 
+      {
+         VisionSim.getDefault().update(drive.getSimPose()); // Move virtual camera to simulated pose.
+      } 
       drive.updateTelemetry(); // Push data to network tables.
 
       // update simulated field.
@@ -408,22 +441,5 @@ public class SwerveDriveSubsystem extends SubsystemBase
 
    }
 
-   public Pose2d getSimPose()
-   {
-      return drive.getSimPose();
-   }
+} // class SwerveDriveSubsystem
 
-   public SwerveDrivePoseEstimator createPoseEstimator()
-   {
-      return new SwerveDrivePoseEstimator(
-            drive.getKinematics(), gyro.getRotation2d(), drive.getModulePositions(), drive.getConfig().getInitialPose()
-      );
-   }
-
-   public void updatePoseEstimator(
-         SwerveDrivePoseEstimator visionPoseEstimator
-   )
-   {
-      visionPoseEstimator.update(gyro.getRotation2d(), drive.getModulePositions());
-   }
-}

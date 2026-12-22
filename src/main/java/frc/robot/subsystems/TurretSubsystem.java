@@ -1,5 +1,6 @@
 package frc.robot.subsystems;
 
+import org.photonvision.simulation.PhotonCameraSim;
 import org.wpilib.command2.Command;
 import org.wpilib.command2.SubsystemBase;
 import org.wpilib.command2.button.Trigger;
@@ -22,6 +23,7 @@ import yall.VisionCamera;
 import yall.VisionCameraConfig;
 import yall.cameras.LimelightWrapper;
 import yall.sim.CameraModel;
+import yall.sim.VisionSim;
 import yams.commands2.config.SmartMotorControllerConfig;
 import yams.commands2.mechanisms.Pivot;
 import yams.core.motorcontrollers.SmartMotorController;
@@ -40,7 +42,19 @@ public class TurretSubsystem extends SubsystemBase
    private final SmartMotorController smartMotor;
    private final Pivot turret;
 
+   private final Transform3d robotToTurretPivot = 
+      new Transform3d(-0.1, 0, 0.45, Rotation3d.ZERO);
+   
+   private final Transform3d turretPivotToCamera = 
+      new Transform3d( // Camera offset relative to the turret's center of rotation
+         new Translation3d(0.12, 0.0, 0.15), 
+         new Rotation3d(0.0, Units.degreesToRadians(-15.0), 0.0)
+      );
+
    private final VisionCamera camera; // Camera mounted to turret.
+
+   private PhotonCameraSim simCamera = null; // Our simulated camera.
+
 
    public TurretSubsystem(
       TurretCfg cfg
@@ -54,22 +68,27 @@ public class TurretSubsystem extends SubsystemBase
 
       this.turret = new Pivot(YamsConfigFactory.buildTurretConfig(cfg), smartMotor);
 
+      System.out.printf("===>>> %s%n", "Turret created");
+
       if (cfg.hasCamera())
       {
          /*
           * Set up our turret camera.
           */
-         Transform3d turretToCamera = new Transform3d( // Camera offset relative to the turret's center of rotation
-               new Translation3d(0.12, 0.0, 0.15), 
-               new Rotation3d(0.0, Units.degreesToRadians(-15.0), 0.0)
-         );
-
-         Pose3d cameraPose = new Pose3d(turretToCamera.getTranslation(), turretToCamera.getRotation());
+         Pose3d cameraPose = new Pose3d(turretPivotToCamera.getTranslation(), turretPivotToCamera.getRotation());
 
          camera = new LimelightWrapper(
-               new Limelight(Limelight.SYSTEMCORE_USB0, cameraPose),
-               new VisionCameraConfig().withCameraModel(CameraModel.LIMELIGHT_3G).withRobotToCamera(turretToCamera)
+            new Limelight(Limelight.SYSTEMCORE_USB1, cameraPose),
+            new VisionCameraConfig()
+               .withCameraModel(CameraModel.LIMELIGHT_3G)
+               .withRobotToCamera(turretPivotToCamera)
+
+               // connect to http://localhost:1181 (raw) 1182 (processed) to see simulated field.
+               .withSimulatedVideoStreams(true)  // draw the AprilTags the camera sees
+      //           .withSimulatedWireframe(true) // draw floors and walls
+                  
          );
+         System.out.printf("===>>> %s%n", "Turret camera created");
       } else
       {
          camera = null;
@@ -77,6 +96,15 @@ public class TurretSubsystem extends SubsystemBase
 
    } // turretSubsystem()
 
+   /***************************************************************************
+    * Instance commands.
+    */
+    
+   public boolean hasCamera()
+   {
+      return camera != null;
+   }
+   
     /** 
      * Command that continuously locks the turret onto the best visible camera target 
      */
@@ -96,11 +124,6 @@ public class TurretSubsystem extends SubsystemBase
         });
     }
 
-   //  public Angle getAngle() {
-   //      return turret.getAngle();
-   //  }
-    
-    ////////////////////////////////////////
    /** Go to an angle and hold it. This command does not end on its own. */
    public Command run(
          Angle angle
@@ -127,6 +150,8 @@ public class TurretSubsystem extends SubsystemBase
       return turret.set(dutyCycle);
    }
 
+   /**************************************************************************
+    */
    /** True while the turret is within a tolerance of an angle. */
    public Trigger near(
          Angle angle, Angle tolerance
@@ -135,20 +160,57 @@ public class TurretSubsystem extends SubsystemBase
       return turret.near(angle, tolerance);
    }
 
+    public Angle getAngle() {
+        return turret.getAngle();
+    }
+
+    private Transform3d cameraToRobotTransform3d()
+    {
+      Transform3d turretRotation = 
+            new Transform3d(
+               Translation3d.ZERO, 
+               new Rotation3d(
+                  Degrees.zero(), 
+                  Degrees.zero(), 
+                  turret.getAngle()
+               )
+            );
+      return robotToTurretPivot.plus(turretRotation).plus(turretPivotToCamera);
+    }
+
    @Override
    public void periodic()
    {
-      if (camera != null) camera.update(); // Poll latest frames.
+      if (camera != null) 
+      {
+         camera.setRobotToCamera(cameraToRobotTransform3d());
+         camera.update(); // Poll latest frames.
+      }
       
       // Publishes the turret's telemetry, and applies anything changed through live
       // tuning.
       turret.updateTelemetry();
-   }
+
+   } // periodic()
 
    @Override
    public void simulationPeriodic()
    {
+      if (simCamera == null) {
+         camera.getCameraSim().ifPresent(
+            simCam -> {
+               simCamera = simCam;
+               VisionSim.getDefault().addCamera(simCam, cameraToRobotTransform3d());
+            }
+         );
+      } else {
+        // Update the simulated camera position as the turret rotates!
+         VisionSim.getDefault().adjustCamera(simCamera, cameraToRobotTransform3d());
+      }
+
       // Runs the turret's physics simulation.
       turret.simIterate();
-   }
-}
+
+   } // simulationPeriodic()
+
+} // class TurretSubsystem 

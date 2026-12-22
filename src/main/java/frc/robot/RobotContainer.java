@@ -87,7 +87,6 @@ public class RobotContainer
       {
          swerve = new SwerveDriveSubsystem(cfg.swerve());
          driveStream = swerveDriveInputStream();
-         System.out.printf("%s%n", "Swerve drive created.");
       } else
       {
          swerve = null;
@@ -260,7 +259,11 @@ public class RobotContainer
       // Turret.
       if (turret != null)
       {
-         turret.setDefaultCommand(turret.runTo(Degrees.of(0.0), Degrees.of(1.0)));
+         turret.setDefaultCommand(
+            turret.hasCamera() ? 
+               turret.trackTargetCommand():
+               turret.runTo(Degrees.of(0.0), Degrees.of(1.0))
+         );
 
          turretRightTrigger.whileTrue(turret.runTo(Degrees.of(90.0), Degrees.of(1.0)));
          turretLeftTrigger.whileTrue(turret.runTo(Degrees.of(-90.0), Degrees.of(1.0)));

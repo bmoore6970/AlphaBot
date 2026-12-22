@@ -7,8 +7,12 @@ package frc.robot;
 import org.wpilib.command2.Command;
 import org.wpilib.command2.CommandScheduler;
 import org.wpilib.driverstation.internal.DriverStationBackend;
+import org.wpilib.fields.Field;
+import org.wpilib.fields.Fields;
 import org.wpilib.framework.TimedRobot;
 import org.wpilib.system.Timer;
+
+import yall.sim.VisionSim;
 
 
 /**
@@ -159,6 +163,9 @@ public class Robot extends TimedRobot
   @Override
   public void simulationInit()
   {
+       // Choose a field
+      Field field = Field.loadField(Fields.FRC_2026_REBUILT_ANDY_MARK);
+         VisionSim.setDefault(new VisionSim("YALL", field));
   }
 
   /**
